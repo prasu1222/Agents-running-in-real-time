@@ -1,0 +1,807 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Coffee Shop — Visual Agentic State Machine</title>
+<script src="https://cdn.jsdelivr.net/npm/phaser@3.80.1/dist/phaser.min.js"></script>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 0; padding: 16px; background: #2a1f17; color: #f5f1ea; }
+  h1 { margin: 0 0 8px; font-size: 18px; }
+  .stage { display: flex; gap: 14px; align-items: flex-start; }
+  #game { border: 2px solid #000; image-rendering: pixelated; }
+  #sidebar { width: 240px; background:#1a1208; border:2px solid #000; padding:12px; }
+  #sidebar h2 { margin: 0 0 8px; font-size: 14px; color:#fde68a; font-family: monospace; }
+  #cash-display { font-family: monospace; font-size: 28px; color:#84cc16; text-align:center;
+    background:#000; padding:10px; border-radius:6px; border:2px solid #84cc16; }
+  #order-count { font-family: monospace; font-size: 12px; margin-top:8px; color:#e7d4b5; }
+  #recent { margin-top:12px; font-family: monospace; font-size: 11px; color:#e7d4b5; max-height:140px; overflow-y:auto; }
+  .recent-line { padding:2px 0; border-bottom:1px dotted #3a2a1c; }
+  #leaderboard { margin-top:8px; font-family: monospace; font-size: 11px; color:#e7d4b5; max-height:160px; overflow-y:auto; }
+  .lb-row { display:flex; justify-content:space-between; padding:2px 0; border-bottom:1px dotted #3a2a1c; }
+  .lb-row .name { color:#fde68a; }
+  .lb-row .rev  { color:#84cc16; }
+  .lb-row .flag { color:#dc2626; font-size:10px; }
+  #tool-stats { margin-top:8px; font-family: monospace; font-size: 11px; color:#e7d4b5; }
+  .ts-row { display:flex; justify-content:space-between; padding:2px 0; border-bottom:1px dotted #3a2a1c; }
+  .ts-row .icon { color:#60a5fa; font-weight:bold; }
+  .ts-row .count { color:#fde68a; }
+  #day-bar-wrap { width:100%; height:10px; background:#000; border:1px solid #6b4423; border-radius:3px; margin-top:6px; overflow:hidden; }
+  #day-bar { height:100%; width:100%; background:linear-gradient(90deg,#16a34a,#fde68a,#dc2626); }
+  #inventory-bar-wrap { width:100%; height:10px; background:#000; border:1px solid #6b4423; border-radius:3px; margin-top:6px; overflow:hidden; }
+  #inventory-bar { height:100%; width:100%; background:#84cc16; transition:width .4s, background .4s; }
+  #day-info { font-family:monospace; font-size:12px; color:#fde68a; }
+  #inv-info { font-family:monospace; font-size:12px; color:#fde68a; margin-top:4px; }
+  /* day report modal */
+  #report-overlay { position:fixed; inset:0; background:rgba(0,0,0,.7); display:none; align-items:center; justify-content:center; z-index:1000; }
+  #report-card { background:#1a1208; border:3px solid #fde68a; border-radius:8px; padding:22px 28px; min-width:340px; color:#fef3c7; font-family:monospace; }
+  #report-card h2 { margin:0 0 12px; color:#fde68a; font-size:18px; text-align:center; }
+  #report-card .row { display:flex; justify-content:space-between; padding:4px 0; border-bottom:1px dotted #3a2a1c; }
+  #report-card .net { color:#84cc16; font-weight:bold; font-size:16px; padding-top:8px; }
+  #report-card .net.neg { color:#dc2626; }
+  #report-close { margin-top:14px; width:100%; padding:8px; background:#d4a373; border:2px solid #6b4423; cursor:pointer; font-weight:bold; }
+  #panel { display: flex; gap: 12px; align-items: center; margin-top: 10px; flex-wrap:wrap; }
+  button { padding: 8px 14px; font-size: 14px; cursor: pointer; background:#d4a373; border:2px solid #6b4423; border-radius:4px; font-weight:bold; }
+  button:disabled { opacity: 0.4; cursor: not-allowed; }
+  button.live-on { background:#16a34a; color:#fff; }
+  #bar-wrap { width: 200px; height: 14px; background: #1a1208; border:2px solid #000; border-radius: 4px; overflow: hidden; }
+  #bar { height: 100%; width: 0%; background: linear-gradient(90deg,#16a34a,#84cc16); }
+  #log { margin-top: 10px; height: 140px; overflow-y: auto; background: #1a1208;
+         border: 2px solid #000; padding: 8px; font-family: monospace; font-size: 12px; color:#e7d4b5; }
+  .log-line { padding: 2px 0; border-bottom: 1px dotted #3a2a1c; }
+  #status { font-family: monospace; font-size: 12px; }
+</style>
+</head>
+<body>
+<h1>☕ Coffee Shop — Visual Agentic State Machine</h1>
+<div class="stage">
+  <div id="game"></div>
+  <div id="sidebar">
+    <h2>� DAY</h2>
+    <div id="day-info">Day 1 · 5:00 left</div>
+    <div id="day-bar-wrap"><div id="day-bar"></div></div>
+    <h2 style="margin-top:14px;">🫘 INVENTORY</h2>
+    <div id="inv-info">Beans: 8</div>
+    <div id="inventory-bar-wrap"><div id="inventory-bar"></div></div>
+    <h2 style="margin-top:14px;">�💰 CASH REGISTER</h2>
+    <div id="cash-display">$0.00</div>
+    <div id="order-count">Orders served: 0</div>
+    <h2 style="margin-top:14px;">📋 RECENT</h2>
+    <div id="recent"></div>
+    <h2 style="margin-top:14px;">🛠️ TOOLS</h2>
+    <div id="tool-stats"></div>
+    <h2 style="margin-top:14px;">🏆 TOP CUSTOMERS</h2>
+    <div id="leaderboard"><div style="color:#888">No sales yet</div></div>
+  </div>
+</div>
+<div id="panel">
+  <button id="run-btn">Run expensive query</button>
+  <button id="cust-btn">Single customer</button>
+  <button id="live-btn">▶ Start live mode</button>
+  <button id="endday-btn">⏭ End day now</button>
+  <button id="approve-btn" disabled>Approve</button>
+  <div id="bar-wrap"><div id="bar"></div></div>
+  <span id="status">disconnected</span>
+</div>
+<div id="log"></div>
+
+<div id="report-overlay">
+  <div id="report-card">
+    <h2 id="report-title">Day Report</h2>
+    <div id="report-body"></div>
+    <button id="report-close">Continue ▶</button>
+  </div>
+</div>
+
+<script>
+// ===================== Layout =====================
+const STATIONS = {
+  counter:  { x: 380, y: 330 },
+  storage:  { x: 100, y: 300 },
+  office:   { x: 660, y: 300 },
+  pickup:   { x: 380, y: 450 },
+  register: { x: 530, y: 360 },
+  external: { x: 770, y: 230 },
+  entry:    { x: 30,  y: 250 },   // LEFT entrance — customers walk in here
+  door:     { x: 770, y: 250 },   // RIGHT exit — customers leave here
+};
+
+// Tool icons rendered as floating badges above each station.
+const TOOL_BADGES = {
+  storage:  { icon: "🗄️", label: "Inventory DB",     badgeY: -90 },
+  counter:  { icon: "📝", label: "Order Processor",  badgeY: -110 },
+  office:   { icon: "✅", label: "Manager Approval", badgeY: -100 },
+  pickup:   { icon: "☕", label: "Serve",            badgeY: -80 },
+  register: { icon: "💵", label: "Cashier",          badgeY: -90 },
+  external: { icon: "🚚", label: "External Supplier",badgeY: -70 },
+};
+
+const toolBadges = {};
+const toolCounts = {};
+
+const CHAR_PAL = {
+  barista_maker:   { skin:0xf2c79a, hair:0x3b2417, top:0x6f4e37, pants:0x2b1d11, accent:0xf5e9d4 },
+  barista_cashier: { skin:0xf2c79a, hair:0x2a1a0d, top:0xea580c, pants:0x2b1d11, accent:0xfde68a },
+  supplier:        { skin:0xf2c79a, hair:0x222222, top:0x3b82f6, pants:0x1f2937, accent:0x60a5fa },
+  manager:         { skin:0xf2c79a, hair:0x4b2e0f, top:0x16a34a, pants:0x111827, accent:0xdc2626 },
+  customer:        { skin:0xf2c79a, hair:0x222222, top:0xef4444, pants:0x374151, accent:0xfbbf24 },
+};
+const START = {
+  barista_maker:   "counter",
+  barista_cashier: "register",
+  supplier:        "storage",
+  manager:         "office",
+};
+
+let scene;
+const characters = {};
+const bubbles = {};
+let ws = null;
+let currentApproval = null;
+
+let cashTotal = 0;
+let orderCount = 0;
+let liveOn = false;
+
+// ===================== Phaser Scene =====================
+class CoffeeScene extends Phaser.Scene {
+  create() {
+    scene = this;
+    this.drawBackground();
+    this.drawStations();
+    drawToolBadges(this);
+
+    for (const name of ["barista_maker","barista_cashier","supplier","manager"]) {
+      const s = STATIONS[START[name]];
+      characters[name] = buildCharacter(this, name, s.x, s.y);
+    }
+
+    this.time.addEvent({ delay: 140, loop: true, callback: () => {
+      for (const name of Object.keys(characters)) {
+        const c = characters[name];
+        if (c && c.walking) {
+          c.walkPhase = (c.walkPhase + 1) % 2;
+          applyWalkFrame(c);
+        }
+      }
+    }});
+
+    // periodic steam over espresso machine
+    this.time.addEvent({ delay: 600, loop: true, callback: () => spawnSteam(this, 300, 290) });
+  }
+
+  drawBackground() {
+    const g = this.add.graphics();
+    g.fillStyle(0xe7d4b5, 1).fillRect(0, 0, 800, 230);
+    g.fillStyle(0x8b5a2b, 1).fillRect(0, 220, 800, 12);
+    g.fillStyle(0xa0703a, 1).fillRect(0, 232, 800, 268);
+    g.lineStyle(1, 0x6b4423, 0.6);
+    for (let y = 250; y < 500; y += 22) g.lineBetween(0, y, 800, y);
+    for (let x = 0; x < 800; x += 60) g.lineBetween(x, 232, x, 500);
+
+    // LEFT door (IN)
+    g.fillStyle(0x6b4423, 1).fillRect(0, 60, 80, 170);
+    g.fillStyle(0x4a2f17, 1).fillRect(8, 70, 64, 150);
+    g.fillStyle(0xbde0fe, 1).fillRect(20, 90, 40, 50);
+    g.fillStyle(0xfacc15, 1).fillCircle(64, 160, 3);
+    g.fillStyle(0x4a2f17, 1).fillRect(8, 222, 64, 8);
+    this.add.text(40, 40, "IN", {
+      font: "bold 12px monospace", color: "#84cc16",
+      backgroundColor: "#000", padding: { x: 5, y: 2 }
+    }).setOrigin(0.5);
+
+    // RIGHT door (OUT)
+    g.fillStyle(0x6b4423, 1).fillRect(720, 60, 80, 170);
+    g.fillStyle(0x4a2f17, 1).fillRect(728, 70, 64, 150);
+    g.fillStyle(0xbde0fe, 1).fillRect(740, 90, 40, 50);
+    g.fillStyle(0xfacc15, 1).fillCircle(736, 160, 3);
+    g.fillStyle(0x4a2f17, 1).fillRect(728, 222, 64, 8);
+    this.add.text(760, 40, "OUT", {
+      font: "bold 12px monospace", color: "#dc2626",
+      backgroundColor: "#000", padding: { x: 5, y: 2 }
+    }).setOrigin(0.5);
+
+    // Hanging lamps
+    [120, 400, 680].forEach(lx => {
+      g.lineStyle(2, 0x222222, 1).lineBetween(lx, 0, lx, 30);
+      g.fillStyle(0x222222, 1).fillRect(lx-20, 30, 40, 6);
+      g.fillStyle(0xfde68a, 1).fillTriangle(lx-20, 36, lx+20, 36, lx, 70);
+    });
+    g.fillStyle(0xfde68a, 0.18).fillCircle(400, 320, 90);
+
+    // Chalkboard menu
+    g.fillStyle(0x111111, 1).fillRect(310, 95, 180, 90);
+    g.lineStyle(4, 0x6b4423, 1).strokeRect(310, 95, 180, 90);
+    this.add.text(400, 108, "MENU", { font:"bold 14px monospace", color:"#fde68a" }).setOrigin(0.5);
+    this.add.text(322, 130, "Espresso     $3", { font:"11px monospace", color:"#fef3c7" });
+    this.add.text(322, 146, "Latte        $4", { font:"11px monospace", color:"#fef3c7" });
+    this.add.text(322, 162, "Cappuccino   $4", { font:"11px monospace", color:"#fef3c7" });
+  }
+
+  drawStations() {
+    drawShelf(this, 60, 250, "STORAGE");
+    drawCounter(this, 250, 340);
+    drawOffice(this, 600, 250, "OFFICE");
+    drawPickup(this, 360, 460, "PICKUP");
+    drawRegister(this, 510, 340, "REGISTER");
+    drawExternal(this, 720, 110, "EXTERNAL\nSUPPLIER");
+    drawPlant(this, 30, 470);
+    drawCafeTable(this, 130, 430);
+  }
+}
+
+function spawnSteam(s, x, y) {
+  const c = s.add.circle(x + Phaser.Math.Between(-4,4), y, 3, 0xffffff, 0.7).setDepth(8);
+  s.tweens.add({
+    targets: c, y: y - 30, alpha: 0, duration: 1200,
+    onComplete: () => c.destroy(),
+  });
+}
+
+function drawShelf(s, x, y, label) {
+  const g = s.add.graphics();
+  g.fillStyle(0x6b4423, 1).fillRect(x, y, 130, 90);
+  g.fillStyle(0x4a2f17, 1).fillRect(x, y+28, 130, 4);
+  g.fillStyle(0x4a2f17, 1).fillRect(x, y+58, 130, 4);
+  g.fillStyle(0x8b5a2b, 1).fillRect(x+8, y+8, 16, 20);
+  g.fillStyle(0x6b4423, 1).fillRect(x+10, y+6, 12, 4);
+  g.fillStyle(0x8b5a2b, 1).fillRect(x+30, y+10, 14, 18);
+  g.fillStyle(0xc7a17a, 1).fillRect(x+58, y+10, 12, 18);
+  g.fillStyle(0xfde68a, 0.6).fillRect(x+60, y+12, 8, 14);
+  g.fillStyle(0xc7a17a, 1).fillRect(x+78, y+10, 12, 18);
+  g.fillStyle(0x6b4423, 0.7).fillRect(x+80, y+12, 8, 14);
+  for (let i=0;i<5;i++) {
+    g.fillStyle(0xffffff, 1).fillRect(x+8+i*22, y+38, 14, 16);
+    g.fillStyle(0x6b4423, 1).fillRect(x+22+i*22, y+42, 3, 6);
+  }
+  for (let i=0;i<4;i++) g.fillStyle(0x3b2417, 1).fillRect(x+8+i*26, y+66, 22, 18);
+  s.add.text(x+65, y+96, label, { font:"bold 11px monospace", color:"#fef3c7", backgroundColor:"#000", padding:{x:4,y:2}}).setOrigin(0.5,0);
+}
+
+function drawCounter(s, x, y) {
+  const g = s.add.graphics();
+  g.fillStyle(0x4a2f17, 1).fillRect(x, y, 300, 60);
+  g.fillStyle(0x6b4423, 1).fillRect(x, y, 300, 8);
+  g.fillStyle(0x2b1d11, 1).fillRect(x-4, y-6, 308, 8);
+  g.fillStyle(0xc0c0c0, 1).fillRect(x+30, y-46, 70, 40);
+  g.fillStyle(0x808080, 1).fillRect(x+30, y-46, 70, 6);
+  g.fillStyle(0x222222, 1).fillRect(x+40, y-30, 18, 14);
+  g.fillStyle(0x222222, 1).fillRect(x+72, y-30, 18, 14);
+  g.fillStyle(0xff3b30, 1).fillCircle(x+95, y-40, 2);
+  g.fillStyle(0x16a34a, 1).fillCircle(x+95, y-34, 2);
+  for (let i=0;i<5;i++) {
+    g.fillStyle(0xffffff, 1).fillRect(x+130+i*22, y-10, 12, 10);
+    g.fillStyle(0x6b4423, 1).fillRect(x+132+i*22, y-9, 8, 3);
+  }
+  g.fillStyle(0x111111, 1).fillRect(x+240, y-26, 40, 24);
+  g.fillStyle(0x444444, 1).fillRect(x+244, y-22, 32, 10);
+  for (let i=0;i<3;i++) g.fillStyle(0xfde68a, 1).fillRect(x+250+i*8, y-20, 4, 4);
+  s.add.text(x+150, y+66, "COUNTER", { font:"bold 11px monospace", color:"#fef3c7", backgroundColor:"#000", padding:{x:4,y:2}}).setOrigin(0.5,0);
+}
+
+function drawOffice(s, x, y, label) {
+  const g = s.add.graphics();
+  g.fillStyle(0x6b4423, 1).fillRect(x, y+40, 140, 50);
+  g.fillStyle(0x4a2f17, 1).fillRect(x, y+40, 140, 6);
+  g.fillStyle(0x4a2f17, 1).fillRect(x+4, y+86, 6, 14);
+  g.fillStyle(0x4a2f17, 1).fillRect(x+130, y+86, 6, 14);
+  g.fillStyle(0x111111, 1).fillRect(x+20, y, 60, 44);
+  g.fillStyle(0x60a5fa, 1).fillRect(x+24, y+4, 52, 32);
+  g.fillStyle(0x222222, 1).fillRect(x+44, y+44, 12, 4);
+  g.fillStyle(0xffffff, 1).fillRect(x+90, y+46, 24, 16);
+  g.fillStyle(0xffffff, 1).fillRect(x+118, y+50, 14, 14);
+  g.fillStyle(0x6b4423, 1).fillRect(x+120, y+52, 10, 6);
+  s.add.text(x+70, y+106, label, { font:"bold 11px monospace", color:"#fef3c7", backgroundColor:"#000", padding:{x:4,y:2}}).setOrigin(0.5,0);
+}
+
+function drawPickup(s, x, y, label) {
+  const g = s.add.graphics();
+  g.fillStyle(0x4a2f17, 1).fillCircle(x+40, y+8, 36);
+  g.fillStyle(0x6b4423, 1).fillCircle(x+40, y, 34);
+  g.fillStyle(0x4a2f17, 1).fillRect(x+36, y+30, 8, 18);
+  g.fillStyle(0x4a2f17, 1).fillRect(x+24, y+46, 32, 4);
+  g.fillStyle(0xffffff, 1).fillRect(x+30, y-14, 20, 20);
+  g.fillStyle(0x6b4423, 1).fillRect(x+30, y-14, 20, 4);
+  g.fillStyle(0xfde68a, 1).fillRect(x+34, y-10, 12, 3);
+  s.add.text(x+40, y+58, label, { font:"bold 11px monospace", color:"#fef3c7", backgroundColor:"#000", padding:{x:4,y:2}}).setOrigin(0.5,0);
+}
+
+function drawPlant(s, x, y) {
+  const g = s.add.graphics();
+  g.fillStyle(0x6b4423, 1).fillRect(x, y, 24, 18);
+  g.fillStyle(0x16a34a, 1).fillCircle(x+6, y-4, 8);
+  g.fillStyle(0x16a34a, 1).fillCircle(x+18, y-4, 8);
+  g.fillStyle(0x16a34a, 1).fillCircle(x+12, y-12, 9);
+  g.fillStyle(0x22c55e, 1).fillCircle(x+12, y-8, 5);
+}
+
+function drawCafeTable(s, x, y) {
+  const g = s.add.graphics();
+  g.fillStyle(0x4a2f17, 1).fillRect(x, y, 60, 8);
+  g.fillStyle(0x4a2f17, 1).fillRect(x+10, y+8, 6, 22);
+  g.fillStyle(0x4a2f17, 1).fillRect(x+44, y+8, 6, 22);
+  g.fillStyle(0xffffff, 1).fillRect(x+22, y-10, 14, 12);
+  g.fillStyle(0x6b4423, 1).fillRect(x+22, y-10, 14, 3);
+}
+
+function drawRegister(s, x, y, label) {
+  const g = s.add.graphics();
+  // separate small counter for the cashier
+  g.fillStyle(0x4a2f17, 1).fillRect(x, y, 90, 60);
+  g.fillStyle(0x6b4423, 1).fillRect(x, y, 90, 8);
+  // POS terminal
+  g.fillStyle(0x111111, 1).fillRect(x+22, y-30, 50, 30);
+  g.fillStyle(0x60a5fa, 1).fillRect(x+26, y-26, 42, 14);
+  g.fillStyle(0x444444, 1).fillRect(x+30, y-10, 34, 6);
+  for (let i=0;i<4;i++) g.fillStyle(0xfde68a, 1).fillRect(x+34+i*8, y-8, 4, 2);
+  // tip jar
+  g.fillStyle(0xc7a17a, 0.8).fillRect(x+74, y-14, 10, 12);
+  g.fillStyle(0x84cc16, 1).fillRect(x+76, y-12, 6, 4);
+  s.add.text(x+45, y+66, label, { font:"bold 11px monospace", color:"#fef3c7", backgroundColor:"#000", padding:{x:4,y:2}}).setOrigin(0.5,0);
+}
+
+function drawExternal(s, x, y, label) {
+  const g = s.add.graphics();
+  // delivery truck
+  g.fillStyle(0x4a2f17, 1).fillRect(x-2, y+50, 64, 6);   // ground line
+  g.fillStyle(0xdc2626, 1).fillRect(x, y, 40, 36);        // cab
+  g.fillStyle(0xfbfbfb, 1).fillRect(x+40, y-6, 30, 42);   // box
+  g.fillStyle(0x6b4423, 1).fillRect(x+44, y+4, 22, 24);   // door
+  g.fillStyle(0xfde68a, 1).fillRect(x+4, y+8, 12, 10);    // window
+  g.fillStyle(0x111111, 1).fillCircle(x+10, y+44, 6);     // wheels
+  g.fillStyle(0x111111, 1).fillCircle(x+54, y+44, 6);
+  g.fillStyle(0x444444, 1).fillCircle(x+10, y+44, 2);
+  g.fillStyle(0x444444, 1).fillCircle(x+54, y+44, 2);
+  s.add.text(x+35, y+62, label, {
+    font:"bold 10px monospace", color:"#fef3c7",
+    backgroundColor:"#000", padding:{x:4,y:2}, align:"center"
+  }).setOrigin(0.5,0);
+}
+
+// ===================== Character Builder =====================
+function buildCharacter(s, name, x, y, paletteOverride, displayName) {
+  const pal = Object.assign({}, CHAR_PAL[name] || CHAR_PAL.customer, paletteOverride || {});
+  const c = s.add.container(x, y);
+  c.setDepth(5);
+
+  const hair  = s.add.rectangle(0, -28, 18, 6, pal.hair);
+  const head  = s.add.rectangle(0, -22, 18, 14, pal.skin);
+  const eyeL  = s.add.rectangle(-4, -22, 2, 3, 0x000000);
+  const eyeR  = s.add.rectangle( 4, -22, 2, 3, 0x000000);
+  const torso = s.add.rectangle(0, -6, 22, 18, pal.top);
+  const armL  = s.add.rectangle(-14, -6, 6, 18, pal.top);
+  const armR  = s.add.rectangle( 14, -6, 6, 18, pal.top);
+  const handL = s.add.rectangle(-14, 5, 6, 4, pal.skin);
+  const handR = s.add.rectangle( 14, 5, 6, 4, pal.skin);
+  const legL  = s.add.rectangle(-5, 12, 8, 18, pal.pants);
+  const legR  = s.add.rectangle( 5, 12, 8, 18, pal.pants);
+  const footL = s.add.rectangle(-5, 22, 9, 4, 0x111111);
+  const footR = s.add.rectangle( 5, 22, 9, 4, 0x111111);
+
+  let accent;
+  if (name === "barista_maker") accent = s.add.rectangle(0, 2, 18, 14, pal.accent);     // apron
+  else if (name === "barista_cashier") accent = s.add.rectangle(0, -10, 14, 4, pal.accent); // visor band
+  else if (name === "supplier") accent = s.add.rectangle(0, -32, 22, 4, pal.accent);    // cap
+  else if (name === "manager") accent = s.add.rectangle(0, -4, 4, 14, pal.accent);      // tie
+  else accent = s.add.rectangle(11, 0, 6, 8, pal.accent);                               // customer wallet
+
+  c.add([hair, head, eyeL, eyeR, torso, armL, armR, handL, handR, legL, legR, footL, footR, accent]);
+
+  const lblText = (displayName || name).toUpperCase();
+  const label = s.add.text(x, y + 32, lblText, {
+    font: "bold 9px monospace", color: "#fff",
+    backgroundColor: "#000", padding: { x: 3, y: 1 }
+  }).setOrigin(0.5, 0).setDepth(6);
+
+  return {
+    container: c, label, name,
+    parts: { legL, legR, armL, armR, handL, handR, torso, head, hair, eyeL, eyeR, footL, footR, accent },
+    walking: false, walkPhase: 0, facing: 1,
+  };
+}
+
+function applyWalkFrame(c) {
+  const p = c.parts;
+  c.container.y += (c.walkPhase === 0 ? -1 : 1);
+  if (c.walkPhase === 0) {
+    p.legL.y = 11; p.legR.y = 13;
+    p.armL.y = -7; p.armR.y = -5;
+    p.handL.y = 4; p.handR.y = 6;
+  } else {
+    p.legL.y = 13; p.legR.y = 11;
+    p.armL.y = -5; p.armR.y = -7;
+    p.handL.y = 6; p.handR.y = 4;
+  }
+}
+function resetPose(c) {
+  const p = c.parts;
+  p.legL.y = 12; p.legR.y = 12;
+  p.armL.y = -6; p.armR.y = -6;
+  p.handL.y = 5; p.handR.y = 5;
+}
+function setFacing(c, dir) {
+  if (dir === 0 || dir === c.facing) return;
+  c.facing = dir;
+  c.container.scaleX = dir;
+}
+
+function destroyCharacter(name) {
+  const c = characters[name];
+  if (!c) return;
+  c.container.destroy();
+  c.label.destroy();
+  delete characters[name];
+  if (bubbles[name]) { bubbles[name].forEach(o => o.destroy()); delete bubbles[name]; }
+}
+
+// ===================== Tool badges =====================
+function drawToolBadges(s) {
+  for (const [station, def] of Object.entries(TOOL_BADGES)) {
+    const pos = STATIONS[station];
+    if (!pos) continue;
+    const bx = pos.x, by = pos.y + def.badgeY;
+
+    // halo (hidden until tool is in use)
+    const halo = s.add.circle(bx, by + 12, 28, 0xfde68a, 0.0).setDepth(7);
+
+    // badge bg + icon + count + label
+    const bg = s.add.rectangle(bx, by, 70, 24, 0x1a1208, 0.92)
+      .setStrokeStyle(2, 0x6b4423).setDepth(9);
+    const icon = s.add.text(bx - 22, by, def.icon,
+      { font: "16px sans-serif" }).setOrigin(0.5).setDepth(10);
+    const count = s.add.text(bx + 16, by, "0",
+      { font: "bold 11px monospace", color: "#fde68a" }).setOrigin(0.5).setDepth(10);
+    const label = s.add.text(bx, by + 16, def.label,
+      { font: "9px monospace", color: "#fef3c7",
+        backgroundColor: "#000", padding: { x: 3, y: 1 } }).setOrigin(0.5, 0).setDepth(10);
+
+    // "in-use" user tag (hidden by default)
+    const userTag = s.add.text(bx, by - 16, "",
+      { font: "bold 10px monospace", color: "#000",
+        backgroundColor: "#84cc16", padding: { x: 4, y: 1 } })
+      .setOrigin(0.5, 1).setDepth(11).setVisible(false);
+
+    toolBadges[station] = { halo, bg, icon, count, label, userTag, callCount: 0 };
+  }
+}
+
+function pulseTool(station, customer, tool, phase) {
+  const b = toolBadges[station];
+  if (!b) return;
+  if (phase === "start") {
+    b.callCount += 1;
+    b.count.setText(String(b.callCount));
+    toolCounts[tool] = (toolCounts[tool] || 0) + 1;
+    renderToolStats();
+    b.userTag.setText("← " + (customer || "?")).setVisible(true);
+    // pulsing halo while in use
+    scene.tweens.killTweensOf(b.halo);
+    b.halo.setFillStyle(0xfde68a, 0.0);
+    b.halo._pulse = scene.tweens.add({
+      targets: b.halo, alpha: 0.55, scale: 1.25,
+      duration: 500, yoyo: true, repeat: -1, ease: "Sine.InOut",
+    });
+  } else if (phase === "end") {
+    if (b.halo._pulse) { b.halo._pulse.stop(); b.halo._pulse = null; }
+    scene.tweens.add({
+      targets: b.halo, alpha: 0, scale: 1, duration: 250,
+      onComplete: () => b.halo.setScale(1),
+    });
+    b.userTag.setVisible(false);
+  }
+}
+
+function renderToolStats() {
+  const el = document.getElementById("tool-stats");
+  if (!el) return;
+  const order = ["fetch_data", "process_logic", "request_approval", "serve_order", "collect_cash", "restock"];
+  const labels = {
+    fetch_data: "🗄️ Inventory DB",
+    process_logic: "📝 Order Processor",
+    request_approval: "✅ Manager Approval",
+    serve_order: "☕ Serve",
+    collect_cash: "💵 Cashier",
+    restock: "🚚 Restock",
+  };
+  el.innerHTML = "";
+  for (const k of order) {
+    const row = document.createElement("div");
+    row.className = "ts-row";
+    row.innerHTML = `<span class="icon">${labels[k]}</span><span class="count">${toolCounts[k] || 0}</span>`;
+    el.appendChild(row);
+  }
+}
+
+async function refreshLeaderboard() {
+  try {
+    const r = await fetch("http://localhost:8000/sales");
+    if (!r.ok) return;
+    const data = await r.json();
+    const el = document.getElementById("leaderboard");
+    if (!data.customers || data.customers.length === 0) {
+      el.innerHTML = '<div style="color:#888">No sales yet</div>';
+      return;
+    }
+    el.innerHTML = "";
+    for (const c of data.customers.slice(0, 8)) {
+      const row = document.createElement("div");
+      row.className = "lb-row";
+      const flagBadge = c.flagged > 0 ? `<span class="flag">⚑${c.flagged}</span>` : "";
+      row.innerHTML = `<span class="name">${c.customer}</span>` +
+                      `<span><span class="rev">$${c.revenue.toFixed(2)}</span> · ${c.orders} ${flagBadge}</span>`;
+      el.appendChild(row);
+    }
+  } catch (_) { /* backend may be offline */ }
+}
+
+// ===================== Day clock & Inventory =====================
+const INVENTORY_MAX = 16; // for sizing the bar
+let dayLength = 300;
+
+function updateDayClock(day, remaining, length) {
+  if (length) dayLength = length;
+  const m = Math.floor(remaining / 60), sec = remaining % 60;
+  document.getElementById("day-info").textContent =
+    `Day ${day} · ${m}:${String(sec).padStart(2,"0")} left`;
+  const pct = Math.max(0, Math.min(100, (remaining / dayLength) * 100));
+  document.getElementById("day-bar").style.width = pct + "%";
+}
+
+function updateInventory(n, low) {
+  document.getElementById("inv-info").textContent = `Beans: ${n}` + (low ? "  ⚠ LOW" : "");
+  const bar = document.getElementById("inventory-bar");
+  bar.style.width = Math.max(2, Math.min(100, (n / INVENTORY_MAX) * 100)) + "%";
+  bar.style.background = low ? "#dc2626" : (n < INVENTORY_MAX/2 ? "#fbbf24" : "#84cc16");
+}
+
+function showDayReport(r) {
+  const body = document.getElementById("report-body");
+  const net = r.net_savings;
+  const netCls = net >= 0 ? "net" : "net neg";
+  const sign = net >= 0 ? "+" : "−";
+  body.innerHTML =
+    `<div class="row"><span>Revenue</span><span>$${r.revenue.toFixed(2)}</span></div>` +
+    `<div class="row"><span>Restock cost</span><span>−$${r.restock_cost.toFixed(2)}</span></div>` +
+    `<div class="row ${netCls}"><span>Net savings</span><span>${sign}$${Math.abs(net).toFixed(2)}</span></div>` +
+    `<div class="row"><span>Orders served</span><span>${r.orders_served}</span></div>` +
+    `<div class="row"><span>Restocks</span><span>${r.restocks}</span></div>` +
+    `<div class="row"><span>Approvals (auto)</span><span>${r.approvals_requested} (${r.approvals_auto})</span></div>` +
+    `<div class="row"><span>Inventory left</span><span>${r.inventory_left}</span></div>`;
+  document.getElementById("report-title").textContent = `📊 Day ${r.day} Report`;
+  document.getElementById("report-overlay").style.display = "flex";
+  // brief tween / cash blackout effect
+  cashTotal = 0; orderCount = 0;
+  document.getElementById("cash-display").textContent = "$0.00";
+  document.getElementById("order-count").textContent = "Orders served: 0";
+}
+document.addEventListener("DOMContentLoaded", () => {
+  const close = document.getElementById("report-close");
+  if (close) close.onclick = () => {
+    document.getElementById("report-overlay").style.display = "none";
+  };
+});
+
+new Phaser.Game({
+  type: Phaser.AUTO,
+  width: 800, height: 500,
+  parent: "game",
+  pixelArt: true,
+  scene: CoffeeScene,
+});
+
+renderToolStats();
+refreshLeaderboard();
+setInterval(refreshLeaderboard, 5000);
+
+// ===================== Cash register =====================
+function addCash(amount) {
+  cashTotal += amount;
+  orderCount += 1;
+  document.getElementById("cash-display").textContent = "$" + cashTotal.toFixed(2);
+  document.getElementById("order-count").textContent = "Orders served: " + orderCount;
+  // recent log
+  const recent = document.getElementById("recent");
+  const line = document.createElement("div");
+  line.className = "recent-line";
+  line.textContent = "+ $" + amount.toFixed(2);
+  recent.insertBefore(line, recent.firstChild);
+  while (recent.children.length > 8) recent.removeChild(recent.lastChild);
+  // floating "+$X" over the register
+  if (scene) {
+    const t = scene.add.text(520, 305, "+$" + amount.toFixed(2), {
+      font: "bold 14px monospace", color: "#84cc16", stroke:"#000", strokeThickness:3,
+    }).setOrigin(0.5).setDepth(30);
+    scene.tweens.add({
+      targets: t, y: 240, alpha: 0, duration: 1500,
+      onComplete: () => t.destroy(),
+    });
+  }
+}
+
+// ===================== UI / WS =====================
+function setStatus(t) { document.getElementById("status").textContent = t; }
+function log(evt) {
+  const line = document.createElement("div");
+  line.className = "log-line";
+  const loc = evt.location ? "@" + evt.location : "";
+  const txt = evt.text ? " — " + evt.text : "";
+  line.textContent = `[${evt.character}] ${evt.action} ${loc}${txt}`;
+  const pane = document.getElementById("log");
+  pane.appendChild(line);
+  pane.scrollTop = pane.scrollHeight;
+  while (pane.children.length > 200) pane.removeChild(pane.firstChild);
+}
+
+function showBubble(charName, text) {
+  if (bubbles[charName]) bubbles[charName].forEach(o => o.destroy());
+  const c = characters[charName];
+  if (!c) return;
+  const x = c.container.x, y = c.container.y - 50;
+  const tObj = scene.add.text(x, y, text, {
+    font: "11px monospace", color: "#000",
+    backgroundColor: "#ffffff", padding: { x: 6, y: 4 },
+    wordWrap: { width: 200 },
+  }).setOrigin(0.5, 1).setDepth(20);
+  const tri = scene.add.triangle(x, y, -4, 0, 4, 0, 0, 6, 0xffffff).setDepth(20);
+  bubbles[charName] = [tObj, tri];
+  scene.time.delayedCall(2500, () => {
+    if (bubbles[charName] && bubbles[charName][0] === tObj) {
+      tObj.destroy(); tri.destroy();
+    }
+  });
+}
+
+function moveTo(charName, location) {
+  return new Promise(resolve => {
+    const c = characters[charName];
+    const dest = STATIONS[location];
+    if (!c || !dest) return resolve();
+    if (c.container.x === dest.x && c.container.y === dest.y) return resolve();
+
+    setFacing(c, dest.x > c.container.x ? 1 : -1);
+    c.walking = true;
+
+    const dist = Phaser.Math.Distance.Between(c.container.x, c.container.y, dest.x, dest.y);
+    const duration = Math.max(500, dist * 2.2);
+
+    scene.tweens.add({
+      targets: c.container,
+      x: dest.x, y: dest.y,
+      duration,
+      ease: "Linear",
+      onUpdate: () => {
+        if (c.label) { c.label.x = c.container.x; c.label.y = c.container.y + 32; }
+      },
+      onComplete: () => {
+        c.walking = false;
+        resetPose(c);
+        c.label.x = c.container.x; c.label.y = c.container.y + 32;
+        resolve();
+      },
+    });
+  });
+}
+
+function spawnCustomer(displayName, color, atLocation) {
+  if (characters.customer) destroyCharacter("customer");
+  const s = STATIONS[atLocation || "entry"] || STATIONS.entry;
+  const palOverride = color != null ? { top: color, accent: 0xfde68a } : null;
+  characters.customer = buildCharacter(scene, "customer", s.x, s.y, palOverride, displayName || "CUSTOMER");
+  // fade in
+  characters.customer.container.alpha = 0;
+  characters.customer.label.alpha = 0;
+  scene.tweens.add({
+    targets: [characters.customer.container, characters.customer.label],
+    alpha: 1, duration: 250,
+  });
+}
+
+function despawnCustomer() {
+  const c = characters.customer;
+  if (!c) return;
+  scene.tweens.add({
+    targets: [c.container, c.label],
+    alpha: 0, duration: 300,
+    onComplete: () => destroyCharacter("customer"),
+  });
+}
+
+// ---------- Approval UI ----------
+function startApproval(event_id) {
+  currentApproval = { event_id };
+  const btn = document.getElementById("approve-btn");
+  const bar = document.getElementById("bar");
+  btn.disabled = false;
+  bar.style.transition = "none";
+  bar.style.width = "100%";
+  requestAnimationFrame(() => {
+    bar.style.transition = "width 60s linear";
+    bar.style.width = "0%";
+  });
+  currentApproval.timerHandle = setTimeout(() => sendApproval(true), 60000);
+}
+function sendApproval(approved) {
+  if (!currentApproval) return;
+  const { event_id, timerHandle } = currentApproval;
+  clearTimeout(timerHandle);
+  ws.send(JSON.stringify({ type: "approval", event_id, approved }));
+  document.getElementById("approve-btn").disabled = true;
+  const bar = document.getElementById("bar");
+  bar.style.transition = "none";
+  bar.style.width = "0%";
+  currentApproval = null;
+}
+document.getElementById("approve-btn").onclick = () => sendApproval(true);
+document.getElementById("run-btn").onclick = () => {
+  if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: "run", command: "expensive_query" }));
+};
+document.getElementById("cust-btn").onclick = () => {
+  if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: "run", command: "customer" }));
+};
+document.getElementById("endday-btn").onclick = () => {
+  if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: "new_day" }));
+};
+document.getElementById("live-btn").onclick = () => {
+  if (!ws || ws.readyState !== 1) return;
+  liveOn = !liveOn;
+  const btn = document.getElementById("live-btn");
+  if (liveOn) {
+    ws.send(JSON.stringify({ type: "start_live" }));
+    btn.textContent = "■ Stop live mode";
+    btn.classList.add("live-on");
+  } else {
+    ws.send(JSON.stringify({ type: "stop_live" }));
+    btn.textContent = "▶ Start live mode";
+    btn.classList.remove("live-on");
+  }
+};
+
+function connect() {
+  ws = new WebSocket("ws://localhost:8000/ws");
+  ws.onopen = () => setStatus("connected");
+  ws.onclose = () => { setStatus("disconnected — retrying"); setTimeout(connect, 2000); };
+  ws.onerror = () => setStatus("error");
+  ws.onmessage = async (e) => {
+    const evt = JSON.parse(e.data);
+    log(evt);
+
+    if (evt.action === "spawn" && evt.character === "customer") {
+      const color = evt.extra && evt.extra.color;
+      spawnCustomer(evt.text, color, evt.location);
+    } else if (evt.action === "despawn" && evt.character === "customer") {
+      despawnCustomer();
+    } else if (evt.action === "move") {
+      await moveTo(evt.character, evt.location);
+    } else if (evt.action === "say") {
+      showBubble(evt.character, evt.text || "");
+    } else if (evt.action === "cash") {
+      const amt = (evt.extra && evt.extra.amount) || 0;
+      addCash(amt);
+      refreshLeaderboard();
+    } else if (evt.action === "tool") {
+      const x = evt.extra || {};
+      pulseTool(evt.location, x.customer, x.tool, x.phase);
+    } else if (evt.action === "inventory") {
+      const x = evt.extra || {};
+      updateInventory(x.inventory || 0, !!x.low);
+    } else if (evt.action === "day") {
+      const x = evt.extra || {};
+      updateDayClock(x.day || 1, x.remaining || 0, x.length || 300);
+    } else if (evt.action === "report") {
+      showDayReport(evt.extra || {});
+    } else if (evt.action === "wait_approval") {
+      showBubble(evt.character, evt.text || "Approve?");
+      startApproval(evt.event_id);
+      return; // approval IS the ack
+    } else if (evt.action === "done") {
+      return;
+    }
+
+    if (evt.requires_ack) {
+      ws.send(JSON.stringify({ type: "ack", event_id: evt.event_id }));
+    }
+  };
+}
+connect();
+</script>
+</body>
+</html>
